@@ -5,6 +5,7 @@ import {
   ApprovalRecordOptions,
   DocumentKind,
 } from 'backstage-plugin-design-review-common';
+import { EVERYONE } from './announce';
 
 export interface DesignReviewConfig {
   kinds: DocumentKind[];
@@ -14,6 +15,8 @@ export interface DesignReviewConfig {
   idleAfterDays: number;
   landedEvery: HumanDuration;
   changeRequestsEvery: HumanDuration;
+  /** Who hears about a new proposal. Empty: nobody. */
+  notify: string[];
 }
 
 const DEFAULT_KINDS: DocumentKind[] = [
@@ -76,6 +79,13 @@ export function readConfig(root: Config): DesignReviewConfig {
     idleAfterDays: c?.getOptionalNumber('idleAfterDays') ?? 30,
     landedEvery: duration('schedule.landed', { minutes: 10 }),
     changeRequestsEvery: duration('schedule.changeRequests', { minutes: 5 }),
+    notify: (c?.getOptionalStringArray('notifyProposals') ?? []).map(r => {
+      if (r !== EVERYONE && !/^(user|group):[^/]+\/[^/]+$/.test(r))
+        throw new Error(
+          `designReview.notifyProposals: "${r}" is not "${EVERYONE}" or a full reference such as group:default/reviewers`,
+        );
+      return r;
+    }),
   };
 }
 

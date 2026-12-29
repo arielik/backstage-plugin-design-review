@@ -4,11 +4,13 @@ import {
 } from '@backstage/backend-plugin-api';
 import { ScmIntegrations } from '@backstage/integration';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
+import { notificationService } from '@backstage/plugin-notifications-node';
 import { designReviewPermissions } from 'backstage-plugin-design-review-common';
 import {
   ChangeRequestProvider,
   changeRequestsExtensionPoint,
 } from 'backstage-plugin-design-review-node';
+import { Announcer } from './announce';
 import { readConfig } from './config';
 import { Refresher } from './refresh';
 import { createRouter } from './router';
@@ -35,6 +37,7 @@ export const designReviewPlugin = createBackendPlugin({
         httpAuth: coreServices.httpAuth,
         httpRouter: coreServices.httpRouter,
         logger: coreServices.logger,
+        notifications: notificationService,
         permissions: coreServices.permissions,
         permissionsRegistry: coreServices.permissionsRegistry,
         reader: coreServices.urlReader,
@@ -48,6 +51,12 @@ export const designReviewPlugin = createBackendPlugin({
           config,
           store,
           providers,
+          announcer: new Announcer({
+            recipients: config.notify,
+            notifications: d.notifications,
+            store,
+            logger: d.logger,
+          }),
           integrations: ScmIntegrations.fromConfig(d.config),
         });
         d.permissionsRegistry.addPermissions(designReviewPermissions);

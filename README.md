@@ -63,6 +63,8 @@ designReview:
   schedule:
     landed: { minutes: 10 }
     changeRequests: { minutes: 5 }
+  # Default: nobody. "everyone", or references of users and groups. Needs the notifications plugin.
+  notifyProposals: [group:default/reviewers]
   # No default. Finds out who accepted a document, from a line in its text.
   approvalRecord:
     pattern: 'Approved by: (?<by>\w+)'
@@ -84,6 +86,10 @@ metadata:
 
 The permission `design-review.read` guards the list. People also see only the documents of catalog entities that they
 may read.
+
+With `notifyProposals`, each document that becomes `Proposed` sends one notification with its title and a link. The
+proposals of the first complete list send nothing, and more than five at once send one message. A notification does not
+check the permissions above, so name only people who may know the titles.
 
 ## Development
 

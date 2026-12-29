@@ -17,6 +17,7 @@ import {
   ChangeRequestProvider,
   HostChangeRequest,
 } from 'backstage-plugin-design-review-node';
+import { Announcer } from './announce';
 import { DesignReviewConfig, fingerprint } from './config';
 import { classify, findFolders, Folder } from './folders';
 import { Store, StoredFolder, StoredRequest } from './store';
@@ -44,6 +45,7 @@ export interface RefresherOptions {
   reader: UrlReaderService;
   integrations: ScmIntegrationRegistry;
   providers: ChangeRequestProvider[];
+  announcer: Announcer;
   logger: LoggerService;
   now?: () => Date;
 }
@@ -81,6 +83,7 @@ export class Refresher {
     const current = new Set(folders.map(f => f.url));
     await store.removeFolders([...stored.keys()].filter(u => !current.has(u)));
     await this.markSeen();
+    await this.announce();
     logger.info(`Read ${folders.length} folders in ${Date.now() - started} ms`);
   }
 
@@ -228,6 +231,7 @@ export class Refresher {
       }
     }
     await this.markSeen();
+    await this.announce();
   }
 
   private async readProvider(
@@ -373,6 +377,17 @@ export class Refresher {
         (a, b) =>
           a.project.localeCompare(b.project) || a.path.localeCompare(b.path),
       );
+  }
+
+  private async announce() {
+    // The first list counts as old news, so wait until every source was read once.
+    const { store, providers, announcer } = this.o;
+    const read = await store.providers();
+    if (
+      (await store.folders()).length &&
+      providers.every(p => read.find(r => r.name === p.name)?.lastSuccessAt)
+    )
+      await announcer.announce(await this.items());
   }
 
   private async markSeen() {
