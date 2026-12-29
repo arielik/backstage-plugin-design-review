@@ -1,4 +1,9 @@
-import { followUpCommand, OpenFollowUp } from './follow-ups';
+import {
+  followUpCommand,
+  isApplied,
+  OpenFollowUp,
+  openFollowUps,
+} from './follow-ups';
 
 const followUp = {
   session: { id: 's1', title: 'January review' },
@@ -35,5 +40,35 @@ describe('followUpCommand', () => {
     expect(
       followUpCommand({ rejected: 'x' }, followUp, undefined, ''),
     ).toBeUndefined();
+  });
+});
+
+describe('openFollowUps', () => {
+  const session = (title: string, id: number, result: string) =>
+    ({
+      title,
+      entries: [{ itemId: 'a', outcomes: [{ id, result }] }],
+    } as any);
+
+  it('counts only the newest outcome when two sessions decided on one document', () => {
+    const early = session('early', 1, 'accepted');
+    const late = session('late', 2, 'rejected');
+    for (const sessions of [
+      [early, late],
+      [late, early],
+    ])
+      expect(openFollowUps(sessions).map(f => f.expected)).toEqual([
+        'Rejected',
+      ]);
+    expect(
+      openFollowUps([early, session('late', 2, 'changes-requested')]),
+    ).toEqual([]);
+  });
+
+  it('waits until the change landed', () => {
+    const [f] = openFollowUps([session('s', 1, 'rejected')]);
+    const file = { id: 'a', status: 'Rejected', landed: false } as any;
+    expect(isApplied(f, [file])).toBe(false);
+    expect(isApplied(f, [{ ...file, landed: true }])).toBe(true);
   });
 });
