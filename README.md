@@ -10,7 +10,7 @@ proposed, what is accepted, and what has no status yet.
   words. A repository that cannot be read keeps its last good list, and the page says so.
 - **No git host module is required.** Files on default branches are read through Backstage's own URL reader.
 
-Status: early. The read-only list works. Review sessions, votes and comments do not exist yet.
+Status: early. The list and the review sessions work. Votes and comments do not exist yet.
 
 ## Packages
 
@@ -27,6 +27,7 @@ Status: early. The read-only list works. Review sessions, votes and comments do 
 - [Write a document that people can review](docs/guides/writing-documents.md): front matter, statuses, revisions, and what
   good looks like
 - [Use the Design review page](docs/guides/using-the-page.md): find, read and review documents
+- [Run a review session](docs/guides/review-sessions.md): plan it, record what was decided, follow up
 - Templates to copy: [design](docs/templates/design.md), [ADR](docs/templates/adr.md),
   [reference document](docs/templates/reference.md)
 
@@ -74,6 +75,9 @@ designReview:
     changeRequests: { minutes: 5 }
   # Default: nobody. "everyone", or references of users and groups. Needs the notifications plugin.
   notifyProposals: [group:default/reviewers]
+  # No default. Shown on the follow-up list of the review sessions. Also for deferred, rejected and withdrawn.
+  followUpCommands:
+    accepted: './set-status "{path}" Accepted --by "{by}" --see "{link}"'
   # No default. Finds out who accepted a document, from a line in its text.
   approvalRecord:
     pattern: 'Approved by: (?<by>\w+)'
@@ -93,8 +97,21 @@ metadata:
     design-review/skip-paths: docs/designs/old
 ```
 
-The permission `design-review.read` guards the list. People also see only the documents of catalog entities that they
-may read.
+| Permission                     | Lets a person                             | Give it to      |
+| ------------------------------ | ----------------------------------------- | --------------- |
+| `design-review.read`           | See the list, the documents, the sessions | Everybody       |
+| `design-review.session.manage` | Plan sessions, record outcomes, export    | Your organizers |
+
+People also see only the documents of catalog entities that they may read; on an agenda, the others show as "A document that
+you may not read". **When the permission framework is off, everybody who is signed in can manage sessions.**
+
+Commands in `followUpCommands` can use `{path}`, `{by}`, `{date}`, `{note}`, `{until}`, `{revision}`, `{session}` and
+`{link}`. Put each one in quotes. Characters that could end a quoted string are removed from the values.
+
+### Back up the sessions
+
+Everything else in the database is a copy of your repositories, but agendas and outcomes exist only there. Back up the
+database, or save the answer of `GET /api/design-review/export` on a schedule. A service token can call it.
 
 With `notifyProposals`, each document that becomes `Proposed` sends one notification with its title and a link. The
 proposals of the first complete list send nothing, and more than five at once send one message. A notification does not

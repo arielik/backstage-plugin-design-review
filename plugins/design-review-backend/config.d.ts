@@ -33,6 +33,17 @@ export interface Config {
      * such as group:default/reviewers. Default: nobody. Needs the notifications plugin.
      */
     notifyProposals?: string[];
+    /**
+     * Commands that change the status of a file, shown on the follow-up list of the review
+     * sessions. Placeholders: {path}, {by}, {date}, {note}, {until}, {revision}, {session} and
+     * {link}. Put each one in quotes: characters that could end a quoted string are removed.
+     */
+    followUpCommands?: {
+      accepted?: string;
+      deferred?: string;
+      rejected?: string;
+      withdrawn?: string;
+    };
     schedule?: {
       /** How often to read default branches. Default: 10 minutes. */
       landed?: HumanDuration;

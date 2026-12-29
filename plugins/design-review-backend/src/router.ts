@@ -1,13 +1,18 @@
 import {
   AuthService,
+  BackstageCredentials,
   HttpAuthService,
   PermissionsService,
 } from '@backstage/backend-plugin-api';
 import { NotAllowedError, NotFoundError } from '@backstage/errors';
 import { CatalogService } from '@backstage/plugin-catalog-node';
-import { AuthorizeResult } from '@backstage/plugin-permission-common';
+import {
+  AuthorizeResult,
+  BasicPermission,
+} from '@backstage/plugin-permission-common';
 import {
   designReviewReadPermission,
+  designReviewSessionManagePermission,
   ItemsResponse,
   SourceStatus,
 } from 'backstage-plugin-design-review-common';
@@ -15,6 +20,7 @@ import express from 'express';
 import Router from 'express-promise-router';
 import { DesignReviewConfig } from './config';
 import { Refresher } from './refresh';
+import { addSessionRoutes } from './session-routes';
 import { Store } from './store';
 
 export interface RouterOptions {
@@ -30,17 +36,26 @@ export interface RouterOptions {
 
 export function createRouter(o: RouterOptions): express.Router {
   const router = Router();
+  router.use(express.json());
+
+  async function may(
+    credentials: BackstageCredentials,
+    permission: BasicPermission,
+  ) {
+    const [decision] = await o.permissions.authorize([{ permission }], {
+      credentials,
+    });
+    return decision.result === AuthorizeResult.ALLOW;
+  }
+  const mayManage = (credentials: BackstageCredentials) =>
+    may(credentials, designReviewSessionManagePermission);
 
   /** Checks the permission, then finds what this person may see. */
   async function visibleTo(req: express.Request) {
     const credentials = await o.httpAuth.credentials(req, {
       allow: ['user', 'service'],
     });
-    const [decision] = await o.permissions.authorize(
-      [{ permission: designReviewReadPermission }],
-      { credentials },
-    );
-    if (decision.result !== AuthorizeResult.ALLOW)
+    if (!(await may(credentials, designReviewReadPermission)))
       throw new NotAllowedError('You may not read the list of documents');
 
     const [all, folders] = await Promise.all([
@@ -57,6 +72,8 @@ export function createRouter(o: RouterOptions): express.Router {
       : { items: [] };
     const visible = new Set(refs.filter((_, i) => found.items[i]));
     return {
+      credentials,
+      mayRead: (entityRef: string) => visible.has(entityRef),
       items: all.filter(i => i.entityRef && visible.has(i.entityRef)),
       folders: folders.filter(f => visible.has(f.folder.entityRef)),
       seesAll: visible.size === refs.length,
@@ -110,6 +127,36 @@ export function createRouter(o: RouterOptions): express.Router {
       },
     };
     res.json(body);
+  });
+
+  addSessionRoutes(router, {
+    sessions: o.store.sessions,
+    commands: o.config.followUpCommands,
+    baseUrl: o.config.appUrl,
+    viewer: visibleTo,
+    mayManage,
+    async organiser(req) {
+      const credentials = await o.httpAuth.credentials(req, {
+        allow: ['user'],
+      });
+      if (!(await mayManage(credentials)))
+        throw new NotAllowedError('You may not manage review sessions');
+      return credentials.principal.userEntityRef;
+    },
+    settle: () => o.refresher.settle(),
+  });
+
+  // Everything that only this database holds. A backup job may call it as a service.
+  router.get('/export', async (req, res) => {
+    const credentials = await o.httpAuth.credentials(req, {
+      allow: ['user', 'service'],
+    });
+    if (!(await mayManage(credentials)))
+      throw new NotAllowedError('You may not export the review sessions');
+    res.json({
+      exportedAt: new Date().toISOString(),
+      sessions: await o.store.sessions.all(),
+    });
   });
 
   return router;

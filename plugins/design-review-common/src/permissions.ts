@@ -6,5 +6,14 @@ export const designReviewReadPermission = createPermission({
   attributes: { action: 'read' },
 });
 
+/** Lets a person plan review sessions and record their outcomes. @public */
+export const designReviewSessionManagePermission = createPermission({
+  name: 'design-review.session.manage',
+  attributes: { action: 'update' },
+});
+
 /** Every permission of this plugin. @public */
-export const designReviewPermissions = [designReviewReadPermission];
+export const designReviewPermissions = [
+  designReviewReadPermission,
+  designReviewSessionManagePermission,
+];

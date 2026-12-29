@@ -8,6 +8,7 @@ import {
 } from 'backstage-plugin-design-review-common';
 import { Knex } from 'knex';
 import { Folder } from './folders';
+import { SessionStore } from './session-store';
 
 export interface StoredFolder {
   folder: Folder;
@@ -48,7 +49,11 @@ export class Store {
     return new Store(knex);
   }
 
-  private constructor(private readonly db: Knex) {}
+  readonly sessions: SessionStore;
+
+  private constructor(private readonly db: Knex) {
+    this.sessions = new SessionStore(db);
+  }
 
   async folders(): Promise<StoredFolder[]> {
     const rows = await this.db('design_review_folders').select();
