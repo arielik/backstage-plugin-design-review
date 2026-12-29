@@ -1,8 +1,15 @@
-import { Approval, ParsedDocument, Status, STATUSES } from './types';
+import {
+  Approval,
+  LastChange,
+  ParsedDocument,
+  Status,
+  STATUSES,
+} from './types';
 
 const KEYS = [
   'status',
   'date',
+  'revision',
   'gate',
   'deferred-until',
   'superseded-by',
@@ -98,6 +105,62 @@ function lifecycleWarnings(f: Record<string, string>, status: Status) {
   return warnings;
 }
 
+const withoutCode = (body: string) =>
+  body.replace(/^(```|~~~)[\s\S]*?^\1/gm, '');
+
+const cells = (row: string) =>
+  row
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map(c => c.trim().replace(/\\\|/g, '|'));
+
+/** The first row of the table under the last `## Changelog`: the newest change stands on top. */
+function newestChange(body: string): LastChange | undefined {
+  const sections = withoutCode(body).split(/^##[ \t]+Changelog[ \t]*$/m);
+  if (sections.length < 2) return undefined;
+  const rows = sections
+    .pop()!
+    .split(/^##?\s/m)[0]
+    .split('\n')
+    .filter(l => l.startsWith('|'));
+  if (rows.length < 3) return undefined;
+  const names = cells(rows[0]).map(n => n.toLowerCase());
+  const row = cells(rows[2]);
+  const cell = (name: string) => row[names.indexOf(name)] || undefined;
+  const text = cell('change');
+  if (!names.includes('revision') || !text) return undefined;
+  return {
+    revision: cell('revision'),
+    date: cell('date'),
+    text: plain(text),
+    status: cell('status'),
+  };
+}
+
+/** Only for a document that has a `revision`: nobody has to use revisions. */
+function revisionWarnings(revision: string, doc: ParsedDocument): string[] {
+  if (!doc.revision)
+    return [`\`revision\` is "${revision}", not a whole number from 1.`];
+  const last = doc.lastChange;
+  if (!last)
+    return doc.status
+      ? ['The document has a `revision`, but no "## Changelog" table.']
+      : [];
+  const warnings: string[] = [];
+  if (last.revision !== revision)
+    warnings.push(
+      `The newest changelog row is revision ${
+        last.revision ?? 'unknown'
+      }, but the front matter says ${revision}.`,
+    );
+  if (doc.status && last.status && last.status !== doc.status)
+    warnings.push(
+      `The newest changelog row says ${last.status}, but the front matter says ${doc.status}.`,
+    );
+  return warnings;
+}
+
 function findApproval(
   body: string,
   options?: ApprovalRecordOptions,
@@ -126,9 +189,7 @@ export function parseDocument(
   const text = source.slice(start).replace(/\r\n/g, '\n');
   const fm = frontMatter(text);
   const body = fm?.body ?? text;
-  const heading = /^#\s+(.+)$/m.exec(
-    body.replace(/^(```|~~~)[\s\S]*?^\1/gm, ''),
-  );
+  const heading = /^#\s+(.+)$/m.exec(withoutCode(body));
   const f = fm?.fields ?? {};
   const doc: ParsedDocument = {
     title: heading ? plain(heading[1]) : fallbackTitle,
@@ -158,6 +219,12 @@ export function parseDocument(
       );
     else if (!doc.documentClass)
       doc.warnings.push('The file has no `status` in its front matter.');
+  }
+  const lastChange = newestChange(body);
+  if (lastChange) doc.lastChange = lastChange;
+  if (f.revision !== undefined) {
+    if (/^[1-9]\d*$/.test(f.revision)) doc.revision = Number(f.revision);
+    doc.warnings.push(...revisionWarnings(f.revision, doc));
   }
   if (doc.status === 'Accepted') {
     const approval = findApproval(body, options.approvalRecord);

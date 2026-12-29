@@ -48,8 +48,13 @@ describe('filters', () => {
     expect(items.map(groupOf).filter(g => g === 'Reference')).toHaveLength(1);
   });
 
-  it('finds what an agent accepted and the owner has not validated', () => {
-    expect(applyFilters(items, { accepted: 'agent-open' })).toEqual([items[5]]);
+  it('finds what someone else accepted and the owner still has to check', () => {
+    const person = item({
+      approval: { by: 'jane', byOwner: false, validation: 'n/a' },
+    });
+    const all = [...items, person];
+    expect(applyFilters(all, { accepted: 'other-open' })).toEqual([items[5]]);
+    expect(applyFilters(all, { accepted: 'other' })).toHaveLength(2);
   });
 
   it('puts the longest waiting proposal first', () => {
