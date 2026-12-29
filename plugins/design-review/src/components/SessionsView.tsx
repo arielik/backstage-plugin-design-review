@@ -81,6 +81,13 @@ const FollowUps = (props: {
               ) : (
                 f.title
               )}
+              <Typography
+                variant="caption"
+                color="textSecondary"
+                component="div"
+              >
+                {f.item?.project}
+              </Typography>
             </TableCell>
             <TableCell>
               {RESULT_TEXT[f.outcome.result]}

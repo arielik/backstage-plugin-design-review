@@ -106,6 +106,8 @@ describe('review sessions', () => {
     });
     expect(await screen.findByText('Follow-up (1)')).toBeInTheDocument();
     expect(screen.getByText('accept "adr/0001.md"')).toBeInTheDocument();
+    // The command runs in this repository.
+    expect(screen.getByText('team/one')).toBeInTheDocument();
     expect(screen.getByText('2 items')).toBeInTheDocument();
     await click('Take off the list');
     expect(api.closeFollowUp).toHaveBeenCalledWith(9);

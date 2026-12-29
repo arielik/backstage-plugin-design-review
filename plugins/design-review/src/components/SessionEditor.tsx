@@ -276,7 +276,11 @@ const Form = (props: {
             }
             label="Also documents that are not Proposed"
           />
-          <List dense aria-label="Documents to add">
+          <List
+            dense
+            aria-label="Documents to add"
+            style={{ maxHeight: 420, overflowY: 'auto' }}
+          >
             {found.slice(0, SHOWN).map(i => {
               const other = elsewhere.get(i.id);
               const since = waitingSince(i);
