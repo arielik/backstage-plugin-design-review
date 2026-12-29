@@ -164,6 +164,7 @@ const Select = (props: {
   onChange: (value: string) => void;
 }) => (
   <TextField
+    id={`design-review-${props.label.toLowerCase().replace(/ /g, '-')}`}
     select
     size="small"
     variant="outlined"
@@ -277,6 +278,7 @@ export const ItemsView = () => {
       />
       <Box display="flex" flexWrap="wrap" mb={2} style={{ gap: 12 }}>
         <TextField
+          id="design-review-search"
           size="small"
           variant="outlined"
           label="Search"

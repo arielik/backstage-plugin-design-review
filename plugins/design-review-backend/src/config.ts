@@ -4,6 +4,8 @@ import { HumanDuration } from '@backstage/types';
 import {
   ApprovalRecordOptions,
   DocumentKind,
+  Result,
+  RESULT_STATUS,
 } from 'backstage-plugin-design-review-common';
 import { EVERYONE } from './announce';
 
@@ -17,6 +19,10 @@ export interface DesignReviewConfig {
   changeRequestsEvery: HumanDuration;
   /** Who hears about a new proposal. Empty: nobody. */
   notify: string[];
+  /** Command templates for the follow-up list. */
+  followUpCommands: Partial<Record<Result, string>>;
+  /** Where people open Backstage. */
+  appUrl: string;
 }
 
 const DEFAULT_KINDS: DocumentKind[] = [
@@ -79,6 +85,13 @@ export function readConfig(root: Config): DesignReviewConfig {
     idleAfterDays: c?.getOptionalNumber('idleAfterDays') ?? 30,
     landedEvery: duration('schedule.landed', { minutes: 10 }),
     changeRequestsEvery: duration('schedule.changeRequests', { minutes: 5 }),
+    followUpCommands: Object.fromEntries(
+      Object.keys(RESULT_STATUS).flatMap(result => {
+        const command = c?.getOptionalString(`followUpCommands.${result}`);
+        return command ? [[result, command]] : [];
+      }),
+    ),
+    appUrl: (root.getOptionalString('app.baseUrl') ?? '').replace(/\/$/, ''),
     notify: (c?.getOptionalStringArray('notifyProposals') ?? []).map(r => {
       if (r !== EVERYONE && !/^(user|group):[^/]+\/[^/]+$/.test(r))
         throw new Error(

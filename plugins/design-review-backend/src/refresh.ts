@@ -20,6 +20,7 @@ import {
 import { Announcer } from './announce';
 import { DesignReviewConfig, fingerprint } from './config';
 import { classify, findFolders, Folder } from './folders';
+import { isApplied, openFollowUps } from './follow-ups';
 import { Store, StoredFolder, StoredRequest } from './store';
 
 const PARALLEL = 5;
@@ -83,6 +84,7 @@ export class Refresher {
     const current = new Set(folders.map(f => f.url));
     await store.removeFolders([...stored.keys()].filter(u => !current.has(u)));
     await this.markSeen();
+    await this.settle();
     await this.announce();
     logger.info(`Read ${folders.length} folders in ${Date.now() - started} ms`);
   }
@@ -377,6 +379,16 @@ export class Refresher {
         (a, b) =>
           a.project.localeCompare(b.project) || a.path.localeCompare(b.path),
       );
+  }
+
+  /** Closes the follow-ups of the review sessions that the files show by now. */
+  async settle(): Promise<void> {
+    const { sessions } = this.o.store;
+    const open = openFollowUps(await sessions.all());
+    if (!open.length) return;
+    const items = await this.items();
+    for (const f of open)
+      if (isApplied(f, items)) await sessions.close(f.outcome.id);
   }
 
   private async announce() {

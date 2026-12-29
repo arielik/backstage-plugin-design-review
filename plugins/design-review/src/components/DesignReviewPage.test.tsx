@@ -67,7 +67,7 @@ const response: ItemsResponse = {
 
 const render = (over: Partial<ItemsResponse> = {}, path = '/design-review') => {
   const data = { ...response, ...over };
-  const api: DesignReviewApi = {
+  const api: Partial<DesignReviewApi> = {
     getItems: async () => data,
     getContent: async id => ({
       item: data.items.find(i => i.id === id)!,
