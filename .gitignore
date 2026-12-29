@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-types/
+dist-scalprum/
+dist-dynamic/
+coverage/
+.yarn/*
+!.yarn/patches
+*.sqlite
+*.log
+.eslintcache
