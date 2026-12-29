@@ -103,7 +103,8 @@ can try it on real documents without a token.
 
 To load the plugin in Red Hat Developer Hub 1.10, export each package with
 `npx @red-hat-developer-hub/cli@1.10.8 plugin export`. The two backend packages need
-`--embed-package backstage-plugin-design-review-common --embed-package backstage-plugin-design-review-node`.
+`--embed-package backstage-plugin-design-review-common --embed-package backstage-plugin-design-review-node`. The backend also
+needs `--shared-package '!@backstage/plugin-notifications-node'`, because RHDH does not provide that package to plugins.
 
 ## Maintainer
 
