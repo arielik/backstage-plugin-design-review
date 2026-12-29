@@ -48,6 +48,8 @@
     "@backstage/backend-dev-utils": "0.1.7",
     "@backstage/backend-openapi-utils": "0.6.7",
     "@backstage/backend-plugin-api": "1.8.0",
+    "@backstage/plugin-notifications-common": "0.2.1",
+    "@backstage/plugin-notifications-node": "0.2.24",
     "@backstage/backend-test-utils": "1.11.1",
     "@backstage/catalog-client": "1.14.0",
     "@backstage/catalog-model": "1.7.7",
