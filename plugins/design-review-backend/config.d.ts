@@ -28,6 +28,11 @@ export interface Config {
     };
     /** Days without a push after which a change request is shown as idle. Default: 30. */
     idleAfterDays?: number;
+    /**
+     * Who gets a notification when a document becomes `Proposed`: "everyone", or references
+     * such as group:default/reviewers. Default: nobody. Needs the notifications plugin.
+     */
+    notifyProposals?: string[];
     schedule?: {
       /** How often to read default branches. Default: 10 minutes. */
       landed?: HumanDuration;

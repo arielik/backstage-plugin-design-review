@@ -152,4 +152,17 @@ export class Store {
         .onConflict('id')
         .ignore();
   }
+
+  async announced(): Promise<Set<string>> {
+    const rows = await this.db('design_review_announced').select('id');
+    return new Set(rows.map(r => r.id));
+  }
+
+  async markAnnounced(ids: string[]): Promise<void> {
+    for (const id of ids)
+      await this.db('design_review_announced')
+        .insert({ id })
+        .onConflict('id')
+        .ignore();
+  }
 }

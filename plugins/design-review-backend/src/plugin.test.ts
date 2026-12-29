@@ -12,6 +12,7 @@ import { Entity } from '@backstage/catalog-model';
 import { NotFoundError, NotModifiedError } from '@backstage/errors';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
+import { notificationService } from '@backstage/plugin-notifications-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { ItemsResponse } from 'backstage-plugin-design-review-common';
 import {
@@ -123,6 +124,7 @@ async function start(options: {
   allow?: boolean;
   hidden?: string[];
   config?: object;
+  send?: jest.Mock;
 }) {
   const tasks: Record<string, Task> = {};
   const scheduler = mockServices.scheduler.mock({
@@ -135,6 +137,11 @@ async function start(options: {
       plugin,
       catalogHiding(options.entities, options.hidden ?? []),
       scheduler.factory,
+      createServiceFactory({
+        service: notificationService,
+        deps: {},
+        factory: () => ({ send: options.send ?? jest.fn() }),
+      }),
       mockServices.urlReader.mock(options.host.reader()).factory,
       mockServices.permissions.mock({
         authorize: async () => [
@@ -415,6 +422,88 @@ describe('design-review backend', () => {
       const { body } = await t.get();
       expect(body.items.filter((i: any) => !i.landed)).toHaveLength(1);
       expect(body.changeRequests.errors).toEqual(['fake: GitLab answered 502']);
+    });
+
+    describe('that tells people about proposals', () => {
+      const send = jest.fn();
+      const open: HostChangeRequest[] = [];
+      const begin = (notifyProposals?: string[]) =>
+        start({
+          host,
+          entities: [entity('one')],
+          provider: provider(open),
+          send,
+          config: { designReview: { notifyProposals } },
+        });
+      beforeEach(() => {
+        send.mockReset();
+        open.length = 0;
+      });
+
+      it('sends one message for a new proposal, and none for the first list', async () => {
+        const t = await begin(['everyone']);
+        await t.landed();
+        host.files['one/adr/0004-early.md'] = adr('Proposed', 'Early');
+        await t.landed(); // the change requests were not read yet
+        await t.requests();
+        expect(send).not.toHaveBeenCalled();
+        open.push(mr());
+        await t.requests();
+        await t.requests();
+        await t.landed();
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls[0][0]).toMatchObject({
+          recipients: { type: 'broadcast' },
+          payload: {
+            title: 'New proposal: New',
+            description: 'team/one',
+            link: '/design-review/document?id=git.example.com%2Fteam%2Fone%3Aadr%2F0009-new.md',
+          },
+        });
+      });
+
+      it('tells people when a draft becomes a proposal', async () => {
+        host.files['one/adr/0002-b.md'] = adr('Draft', 'B');
+        const t = await begin(['group:default/reviewers']);
+        await t.landed();
+        await t.requests();
+        host.files['one/adr/0002-b.md'] = adr('Proposed', 'B');
+        await t.landed();
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls[0][0].recipients).toEqual({
+          type: 'entity',
+          entityRef: ['group:default/reviewers'],
+        });
+      });
+
+      it('sends one message for many, and tries again after a failure', async () => {
+        const t = await begin(['everyone']);
+        await t.landed();
+        await t.requests();
+        for (let n = 10; n < 16; n++)
+          host.files[`one/adr/00${n}-x.md`] = adr('Proposed');
+        send.mockRejectedValueOnce(new Error('no notifications plugin'));
+        await t.landed();
+        await t.landed();
+        await t.landed();
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(send.mock.calls[1][0].payload.title).toBe(
+          '6 new proposals to review',
+        );
+      });
+
+      it('is silent by default', async () => {
+        const t = await begin();
+        await t.landed();
+        await t.requests();
+        open.push(mr());
+        await t.requests();
+        expect(send).not.toHaveBeenCalled();
+      });
+
+      it('refuses a recipient that is not a full reference', async () => {
+        await expect(begin(['reviewers'])).rejects.toThrow(/notifyProposals/);
+      });
     });
   });
 });
