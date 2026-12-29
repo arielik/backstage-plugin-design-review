@@ -2,7 +2,6 @@ name: ci
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -16,6 +15,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # Its cache step calls yarn before Corepack is enabled.
+          package-manager-cache: false
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn tsc
