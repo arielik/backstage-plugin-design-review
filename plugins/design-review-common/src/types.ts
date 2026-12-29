@@ -35,6 +35,16 @@ export interface Approval {
   validation?: string;
 }
 
+/** The newest row of the changelog table in a document. @public */
+export interface LastChange {
+  revision?: string;
+  date?: string;
+  /** What is different for the reader. */
+  text: string;
+  /** The status after the change, as written in the row. */
+  status?: string;
+}
+
 /** What one version of a file says about itself. @public */
 export interface ParsedDocument {
   title: string;
@@ -47,6 +57,9 @@ export interface ParsedDocument {
   gate?: string;
   deferredUntil?: string;
   supersededBy?: string[];
+  /** Counts the landed versions of the text, from 1. */
+  revision?: number;
+  lastChange?: LastChange;
   /** For example `reference`: says what a document is, not whether it was approved. */
   documentClass?: string;
   approval?: Approval;

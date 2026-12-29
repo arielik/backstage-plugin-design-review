@@ -33,9 +33,11 @@ export type Filters = Partial<Record<(typeof FILTERS)[number], string>>;
 
 const accepted: Record<string, (i: DesignReviewItem) => boolean> = {
   owner: i => i.approval?.byOwner === true,
-  agent: i => i.approval?.byOwner === false,
-  'agent-open': i =>
-    i.approval?.byOwner === false && i.approval.validation !== 'validated',
+  other: i => i.approval?.byOwner === false,
+  // `n/a` says that this approval needs no check, for example because a person gave it.
+  'other-open': i =>
+    i.approval?.byOwner === false &&
+    !['validated', 'n/a'].includes(i.approval.validation ?? ''),
   unknown: i => i.status === 'Accepted' && !i.approval,
 };
 

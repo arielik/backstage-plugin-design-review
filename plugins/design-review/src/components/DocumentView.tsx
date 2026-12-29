@@ -15,6 +15,7 @@ import { useSearchParams } from 'react-router-dom';
 import useAsync from 'react-use/esm/useAsync';
 import { designReviewApiRef } from '../api';
 import { rootRouteRef } from '../routes';
+import { findSuccessor } from '../successor';
 import { StatusLabel } from './StatusLabel';
 
 export const withoutFrontMatter = (text: string) =>
@@ -40,6 +41,12 @@ export const DocumentView = () => {
     () => api.getContent(id),
     [api, id],
   );
+  // Only a replaced document needs the list, to link to its successor. Without it the name stays text.
+  const replaced = Boolean(value?.item.supersededBy?.length);
+  const { value: list } = useAsync(
+    async () => (replaced ? api.getItems() : undefined),
+    [api, replaced],
+  );
   const back = <Link to={root}>All documents</Link>;
   if (loading) return <Progress />;
   if (error || !value)
@@ -53,13 +60,39 @@ export const DocumentView = () => {
   const { item, content } = value;
   const facts: Record<string, unknown> = {
     Status: <StatusLabel item={item} />,
+    ...(item.documentClass && { Class: item.documentClass }),
     ...(item.date && { Date: item.date }),
+    ...(item.revision && { Revision: String(item.revision) }),
+    ...(item.lastChange && {
+      'Last change': [item.lastChange.date, item.lastChange.text]
+        .filter(Boolean)
+        .join(': '),
+    }),
     ...(item.gate && { 'Waits for': item.gate }),
     ...(item.deferredUntil && { 'Deferred until': item.deferredUntil }),
-    ...(item.supersededBy && { 'Replaced by': item.supersededBy.join(', ') }),
+    ...(item.supersededBy && {
+      'Replaced by': (
+        <>
+          {item.supersededBy.map(name => {
+            const to = findSuccessor(name, item, list?.items ?? []);
+            return (
+              <div key={name}>
+                {to ? (
+                  <Link to={`${root}/document?id=${encodeURIComponent(to.id)}`}>
+                    {to.title}
+                  </Link>
+                ) : (
+                  name
+                )}
+              </div>
+            );
+          })}
+        </>
+      ),
+    }),
     ...(item.approval && {
       'Accepted by': [
-        item.approval.byOwner ? 'Owner' : `Agent (${item.approval.by})`,
+        item.approval.byOwner ? 'Owner' : item.approval.by,
         item.approval.validation &&
           !item.approval.byOwner &&
           `owner check: ${item.approval.validation}`,

@@ -22,6 +22,14 @@ Status: early. The read-only list works. Review sessions, votes and comments do 
 | `backstage-plugin-design-review-node`                  | Extension point for a module for another git host                                |
 | `backstage-plugin-design-review-common`                | Types, status rules, parser, permissions                                         |
 
+## Guides
+
+- [Write a document that people can review](docs/guides/writing-documents.md): front matter, statuses, revisions, and what
+  good looks like
+- [Use the Design review page](docs/guides/using-the-page.md): find, read and review documents
+- Templates to copy: [design](docs/templates/design.md), [ADR](docs/templates/adr.md),
+  [reference document](docs/templates/reference.md)
+
 ## A document
 
 ```markdown
@@ -38,6 +46,7 @@ gate: 'needs the load test'
 | --------------------------------- | ------------------------------------------------------------------------------------ |
 | `status`                          | `Draft`, `Proposed`, `Accepted`, `Deferred`, `Superseded`, `Withdrawn` or `Rejected` |
 | `date`                            | Filing date while pending, then the decision date                                    |
+| `revision`                        | Optional: counts the versions of the text. The page then expects a `## Changelog`    |
 | `gate`                            | Optional: what a pending document waits for                                          |
 | `deferred-until`, `superseded-by` | Required for `Deferred` and `Superseded`                                             |
 | `class`                           | Optional: `reference` for a document that describes what exists                      |

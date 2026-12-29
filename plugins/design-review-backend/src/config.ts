@@ -90,7 +90,7 @@ export function readConfig(root: Config): DesignReviewConfig {
 }
 
 /** Changes whenever stored results must be read again. Raise PARSER with the parser. */
-const PARSER = 1;
+const PARSER = 2;
 export const fingerprint = (
   config: DesignReviewConfig,
   extra: unknown = null,

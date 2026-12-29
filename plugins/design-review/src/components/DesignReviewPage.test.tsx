@@ -66,10 +66,11 @@ const response: ItemsResponse = {
 };
 
 const render = (over: Partial<ItemsResponse> = {}, path = '/design-review') => {
+  const data = { ...response, ...over };
   const api: DesignReviewApi = {
-    getItems: async () => ({ ...response, ...over }),
+    getItems: async () => data,
     getContent: async id => ({
-      item: response.items.find(i => i.id === id)!,
+      item: data.items.find(i => i.id === id)!,
       content: '---\nstatus: Proposed\n---\n# Hello\n\n[next](0003.md)\n',
     }),
   };
@@ -135,6 +136,37 @@ describe('DesignReviewPage', () => {
       'href',
       'https://git.example.com/team/one/-/blob/main/adr/0003.md',
     );
+  });
+});
+
+describe('a design with a revision', () => {
+  const design = doc(4, {
+    kind: 'design',
+    status: 'Superseded',
+    revision: 3,
+    lastChange: { revision: '3', date: '2026-02-01', text: 'One queue' },
+    supersededBy: ['adr/0001.md', 'docs/guides/gone.md'],
+  });
+  const items = [...response.items, design];
+
+  it('shows the revision and the successor in the list', async () => {
+    await render({ items });
+    expect(await screen.findByText(/· revision 3/)).toBeInTheDocument();
+    expect(
+      screen.getByText('adr/0001.md, docs/guides/gone.md'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the last change, and links to a successor that it knows', async () => {
+    await render(
+      { items },
+      `/design-review/document?id=${encodeURIComponent(design.id)}`,
+    );
+    expect(await screen.findByText('2026-02-01: One queue')).toBeVisible();
+    expect(
+      await screen.findByRole('link', { name: 'Decision 1' }),
+    ).toHaveAttribute('href', expect.stringContaining('adr%2F0001.md'));
+    expect(screen.getByText('docs/guides/gone.md')).toBeInTheDocument();
   });
 });
 

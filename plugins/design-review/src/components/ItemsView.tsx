@@ -73,7 +73,10 @@ function columns(root: string): TableColumn<DesignReviewItem>[] {
           <Link to={`${root}/document?id=${encodeURIComponent(i.id)}`}>
             {i.title}
           </Link>
-          <Caption>{i.path}</Caption>
+          <Caption>
+            {i.path}
+            {i.revision && ` · revision ${i.revision}`}
+          </Caption>
         </>
       ),
     },
@@ -102,7 +105,7 @@ function columns(root: string): TableColumn<DesignReviewItem>[] {
       },
     },
     {
-      title: 'Waits for, or accepted by',
+      title: 'Waits for, accepted by, or replaced by',
       cellStyle: { width: '26%', minWidth: 200 },
       headerStyle: { width: '26%' },
       render: i => {
@@ -112,16 +115,16 @@ function columns(root: string): TableColumn<DesignReviewItem>[] {
           ) : (
             <Caption>No condition named</Caption>
           );
+        if (i.status === 'Deferred' && i.deferredUntil)
+          return <Clamped text={i.deferredUntil} />;
+        if (i.supersededBy) return <Clamped text={i.supersededBy.join(', ')} />;
         if (!i.approval) return null;
         const { by, byOwner, validation } = i.approval;
         return (
           <>
-            {byOwner ? 'Owner' : 'Agent'}
-            {!byOwner && (
-              <Caption>
-                {by}
-                {validation && `; owner check: ${validation}`}
-              </Caption>
+            {byOwner ? 'Owner' : by}
+            {!byOwner && validation && (
+              <Caption>owner check: {validation}</Caption>
             )}
           </>
         );
@@ -311,8 +314,8 @@ export const ItemsView = () => {
           onChange={select('accepted')}
           options={[
             ['owner', 'Owner'],
-            ['agent', 'Agent'],
-            ['agent-open', 'Agent, not validated by the owner'],
+            ['other', 'Someone else'],
+            ['other-open', 'Someone else, owner check open'],
             ['unknown', 'No record found'],
           ]}
         />
