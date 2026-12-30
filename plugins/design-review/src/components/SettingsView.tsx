@@ -106,6 +106,7 @@ const Recipients = (props: {
             {...params}
             variant="outlined"
             label={NAMES[id]}
+            InputLabelProps={{ ...params.InputLabelProps, shrink: true }}
             placeholder={value.length ? undefined : 'Nobody'}
             helperText={help}
           />
