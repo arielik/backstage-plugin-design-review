@@ -28,6 +28,7 @@ Status: early. The list and the review sessions work. Votes and comments do not 
   good looks like
 - [Use the Design review page](docs/guides/using-the-page.md): find, read and review documents
 - [Run a review session](docs/guides/review-sessions.md): plan it, record what was decided, follow up
+- [Change the settings](docs/guides/settings.md): which repositories are read, who gets a notification
 - Templates to copy: [design](docs/templates/design.md), [ADR](docs/templates/adr.md),
   [reference document](docs/templates/reference.md)
 
@@ -69,12 +70,21 @@ designReview:
       paths: [docs/designs]
   skipFolders: [archive, wip, reviews]
   skipFiles: [README.md, index.md, TEMPLATE.md]
+  repositories:
+    include: [] # group/project, host/group/project, or group/* for a whole group
+    exclude: [] # wins over include
+    new: true # read the repositories that neither list names
   idleAfterDays: 30
   schedule:
     landed: { minutes: 10 }
     changeRequests: { minutes: 5 }
   # Default: nobody. "everyone", or references of users and groups. Needs the notifications plugin.
   notifyProposals: [group:default/reviewers]
+  notifySessions: [] # a session was planned
+  notifyOutcomes: [] # an outcome was recorded
+  # Settings that people may not change on the page: repositories, newRepositories, notifyProposals,
+  # notifySessions, notifyOutcomes, idleAfterDays
+  lockedSettings: []
   # No default. Shown on the follow-up list of the review sessions. Also for deferred, rejected and withdrawn.
   followUpCommands:
     accepted: './set-status "{path}" Accepted --by "{by}" --see "{link}"'
@@ -97,20 +107,26 @@ metadata:
     design-review/skip-paths: docs/designs/old
 ```
 
-| Permission                     | Lets a person                             | Give it to      |
-| ------------------------------ | ----------------------------------------- | --------------- |
-| `design-review.read`           | See the list, the documents, the sessions | Everybody       |
-| `design-review.session.manage` | Plan sessions, record outcomes, export    | Your organizers |
+The repositories, the three lists of recipients and `idleAfterDays` can also be changed on the **Settings** tab, without a
+restart. This file is then the default, and what the page changed wins, except for `lockedSettings`. Everything else is
+only in this file: a wrong pattern or command there can break the list.
+
+| Permission                      | Lets a person                                         | Give it to          |
+| ------------------------------- | ----------------------------------------------------- | ------------------- |
+| `design-review.read`            | See the list, the documents, the sessions             | Everybody           |
+| `design-review.session.manage`  | Plan sessions, record outcomes, export                | Your organizers     |
+| `design-review.settings.manage` | Change the settings; see the name of every repository | Your administrators |
 
 People also see only the documents of catalog entities that they may read; on an agenda, the others show as "A document that
-you may not read". **When the permission framework is off, everybody who is signed in can manage sessions.**
+you may not read". **When the permission framework is off, everybody who is signed in can manage sessions and
+change settings.**
 
 Commands in `followUpCommands` can use `{path}`, `{by}`, `{date}`, `{note}`, `{until}`, `{revision}`, `{session}` and
 `{link}`. Put each one in quotes. Characters that could end a quoted string are removed from the values.
 
-### Back up the sessions
+### Back up the sessions and settings
 
-Everything else in the database is a copy of your repositories, but agendas and outcomes exist only there. Back up the
+Everything else in the database is a copy of your repositories, but agendas, outcomes and changed settings exist only there. Back up the
 database, or save the answer of `GET /api/design-review/export` on a schedule. A service token can call it.
 
 With `notifyProposals`, each document that becomes `Proposed` sends one notification with its title and a link. The

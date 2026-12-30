@@ -45,20 +45,18 @@ export const designReviewPlugin = createBackendPlugin({
       },
       async init(d) {
         const config = readConfig(d.config);
-        const store = await Store.create(d.database);
+        const store = await Store.create(d.database, config.settings);
+        const announcer = new Announcer({ ...d, store });
         const refresher = new Refresher({
           ...d,
           config,
           store,
           providers,
-          announcer: new Announcer({
-            recipients: config.notify,
-            notifications: d.notifications,
-            store,
-            logger: d.logger,
-          }),
+          announcer,
           integrations: ScmIntegrations.fromConfig(d.config),
         });
+        const tasks = ['design-review-landed'];
+        if (providers.length) tasks.push('design-review-change-requests');
         d.permissionsRegistry.addPermissions(designReviewPermissions);
         d.httpRouter.use(
           createRouter({
@@ -67,6 +65,12 @@ export const designReviewPlugin = createBackendPlugin({
             store,
             refresher,
             hasProviders: providers.length > 0,
+            announcer,
+            refreshSoon() {
+              // It fails when the task runs already; then the next round does it.
+              for (const id of tasks)
+                d.scheduler.triggerTask(id).catch(e => d.logger.debug(`${e}`));
+            },
           }),
         );
         await d.scheduler.scheduleTask({

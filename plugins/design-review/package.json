@@ -61,6 +61,7 @@
     "@backstage/plugin-catalog-react": "^2.1.1",
     "@material-ui/core": "^4.12.4",
     "@material-ui/icons": "^4.11.3",
+    "@material-ui/lab": "^4.0.0-alpha.61",
     "backstage-plugin-design-review-common": "workspace:^",
     "react-use": "^17.2.4"
   },

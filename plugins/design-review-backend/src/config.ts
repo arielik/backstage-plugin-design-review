@@ -6,19 +6,19 @@ import {
   DocumentKind,
   Result,
   RESULT_STATUS,
+  SETTINGS,
 } from 'backstage-plugin-design-review-common';
-import { EVERYONE } from './announce';
+import { checkRecipients, SettingDefaults } from './settings';
 
 export interface DesignReviewConfig {
   kinds: DocumentKind[];
   skipFolders: string[];
   skipFiles: string[];
   approvalRecord?: ApprovalRecordOptions;
-  idleAfterDays: number;
   landedEvery: HumanDuration;
   changeRequestsEvery: HumanDuration;
-  /** Who hears about a new proposal. Empty: nobody. */
-  notify: string[];
+  /** What the settings page starts from. */
+  settings: SettingDefaults;
   /** Command templates for the follow-up list. */
   followUpCommands: Partial<Record<Result, string>>;
   /** Where people open Backstage. */
@@ -42,6 +42,36 @@ function checkedPattern(pattern: string, key: string): string {
   } catch (e) {
     throw new Error(`designReview.${key} is not a regular expression: ${e}`);
   }
+}
+
+const LOCKABLE = ['repositories', ...SETTINGS];
+
+function readSettings(c?: Config): SettingDefaults {
+  const recipients = (key: string) => {
+    try {
+      return checkRecipients(c?.getOptionalStringArray(key) ?? []);
+    } catch (e) {
+      throw new Error(`designReview.${key}: ${(e as Error).message}`);
+    }
+  };
+  const locked = c?.getOptionalStringArray('lockedSettings') ?? [];
+  for (const key of locked)
+    if (!LOCKABLE.includes(key))
+      throw new Error(
+        `designReview.lockedSettings: "${key}" is not one of ${LOCKABLE.join(
+          ', ',
+        )}`,
+      );
+  return {
+    include: c?.getOptionalStringArray('repositories.include') ?? [],
+    exclude: c?.getOptionalStringArray('repositories.exclude') ?? [],
+    newRepositories: c?.getOptionalBoolean('repositories.new') ?? true,
+    notifyProposals: recipients('notifyProposals'),
+    notifySessions: recipients('notifySessions'),
+    notifyOutcomes: recipients('notifyOutcomes'),
+    idleAfterDays: c?.getOptionalNumber('idleAfterDays') ?? 30,
+    locked,
+  };
 }
 
 export function readConfig(root: Config): DesignReviewConfig {
@@ -82,7 +112,6 @@ export function readConfig(root: Config): DesignReviewConfig {
       ),
       ownerValues: approval.getStringArray('ownerValues'),
     },
-    idleAfterDays: c?.getOptionalNumber('idleAfterDays') ?? 30,
     landedEvery: duration('schedule.landed', { minutes: 10 }),
     changeRequestsEvery: duration('schedule.changeRequests', { minutes: 5 }),
     followUpCommands: Object.fromEntries(
@@ -92,13 +121,7 @@ export function readConfig(root: Config): DesignReviewConfig {
       }),
     ),
     appUrl: (root.getOptionalString('app.baseUrl') ?? '').replace(/\/$/, ''),
-    notify: (c?.getOptionalStringArray('notifyProposals') ?? []).map(r => {
-      if (r !== EVERYONE && !/^(user|group):[^/]+\/[^/]+$/.test(r))
-        throw new Error(
-          `designReview.notifyProposals: "${r}" is not "${EVERYONE}" or a full reference such as group:default/reviewers`,
-        );
-      return r;
-    }),
+    settings: readSettings(c),
   };
 }
 

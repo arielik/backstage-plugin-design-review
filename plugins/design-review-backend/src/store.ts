@@ -9,6 +9,7 @@ import {
 import { Knex } from 'knex';
 import { Folder } from './folders';
 import { SessionStore } from './session-store';
+import { SettingDefaults, SettingsStore } from './settings';
 
 export interface StoredFolder {
   folder: Folder;
@@ -37,7 +38,10 @@ export interface ProviderState {
 }
 
 export class Store {
-  static async create(database: DatabaseService): Promise<Store> {
+  static async create(
+    database: DatabaseService,
+    defaults: SettingDefaults,
+  ): Promise<Store> {
     const knex = await database.getClient();
     if (!database.migrations?.skip)
       await knex.migrate.latest({
@@ -46,13 +50,15 @@ export class Store {
           'migrations',
         ),
       });
-    return new Store(knex);
+    return new Store(knex, defaults);
   }
 
   readonly sessions: SessionStore;
+  readonly settings: SettingsStore;
 
-  private constructor(private readonly db: Knex) {
+  private constructor(private readonly db: Knex, defaults: SettingDefaults) {
     this.sessions = new SessionStore(db);
+    this.settings = new SettingsStore(db, defaults);
   }
 
   async folders(): Promise<StoredFolder[]> {

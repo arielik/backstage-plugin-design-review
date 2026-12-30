@@ -18,19 +18,14 @@ import Typography from '@material-ui/core/Typography';
 import {
   SessionEntry,
   SessionState,
+  RESULT_TEXT,
 } from 'backstage-plugin-design-review-common';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import useAsyncRetry from 'react-use/esm/useAsyncRetry';
 import { designReviewApiRef } from '../api';
 import { rootRouteRef } from '../routes';
-import {
-  asInput,
-  documentLink,
-  outcomeDetails,
-  RESULT_TEXT,
-  when,
-} from '../sessions';
+import { asInput, documentLink, outcomeDetails, when } from '../sessions';
 import { OutcomeDialog } from './OutcomeDialog';
 import { StatusLabel } from './StatusLabel';
 
@@ -59,7 +54,7 @@ const EntryTitle = ({ entry, root }: { entry: SessionEntry; root: string }) => {
       <Caption>
         {entry.type === 'topic'
           ? 'Topic'
-          : 'No longer in the list: the file was moved, renamed or deleted'}
+          : 'No longer in the list: the file was moved, renamed or deleted, or its repository is turned off'}
       </Caption>
     </>
   );

@@ -17,11 +17,15 @@ import TableCell from '@material-ui/core/TableCell';
 import TableHead from '@material-ui/core/TableHead';
 import TableRow from '@material-ui/core/TableRow';
 import Typography from '@material-ui/core/Typography';
-import { FollowUp, ReviewSession } from 'backstage-plugin-design-review-common';
+import {
+  FollowUp,
+  ReviewSession,
+  RESULT_TEXT,
+} from 'backstage-plugin-design-review-common';
 import useAsyncRetry from 'react-use/esm/useAsyncRetry';
 import { designReviewApiRef } from '../api';
 import { rootRouteRef } from '../routes';
-import { documentLink, outcomeDetails, RESULT_TEXT, when } from '../sessions';
+import { documentLink, outcomeDetails, when } from '../sessions';
 
 const SessionTable = (props: { root: string; sessions: ReviewSession[] }) => (
   <Table size="small">

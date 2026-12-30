@@ -11,6 +11,7 @@ import {
   SessionState,
 } from 'backstage-plugin-design-review-common';
 import express from 'express';
+import { Announcer } from './announce';
 import { followUpCommand, openFollowUps } from './follow-ups';
 import { SessionChange, SessionStore, StoredEntry } from './session-store';
 
@@ -31,6 +32,7 @@ export interface SessionRoutesOptions {
   organiser(req: express.Request): Promise<string>;
   /** Closes the follow-ups that the files show already. */
   settle(): Promise<void>;
+  announcer: Pick<Announcer, 'sessionPlanned' | 'outcomeRecorded'>;
 }
 
 /** Text from a request: trimmed, on one line, and not longer than the column. */
@@ -156,7 +158,10 @@ export function addSessionRoutes(
   router.post('/sessions', async (req, res) => {
     const by = await o.organiser(req);
     const { items } = await o.viewer(req);
-    const id = await o.sessions.create(readSession(req.body, items), by);
+    const session = readSession(req.body, items);
+    const id = await o.sessions.create(session, by);
+    if (session.state === 'planned')
+      await o.announcer.sessionPlanned(id, session);
     res.status(201).json({ id });
   });
 
@@ -180,8 +185,10 @@ export function addSessionRoutes(
     if (session.state === 'cancelled')
       throw new InputError('This session was cancelled');
     const revision = viewer.items.find(i => i.id === entry.itemId)?.revision;
-    await o.sessions.record(entry.id, readOutcome(req.body), revision, by);
+    const outcome = readOutcome(req.body);
+    await o.sessions.record(entry.id, outcome, revision, by);
     await o.settle();
+    await o.announcer.outcomeRecorded(session.id, entry.title, outcome);
     res.status(201).json({});
   });
 

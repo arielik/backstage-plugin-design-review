@@ -10,6 +10,7 @@ import {
   OutcomeInput,
   SessionInput,
   SessionsResponse,
+  SettingsResponse,
 } from 'backstage-plugin-design-review-common';
 
 /** @public */
@@ -25,6 +26,9 @@ export interface DesignReviewApi {
     outcome: OutcomeInput,
   ): Promise<void>;
   closeFollowUp(outcomeId: number): Promise<void>;
+  getSettings(): Promise<SettingsResponse>;
+  /** Changes one setting. A value of null goes back to the configuration file. */
+  changeSetting(key: string, value: unknown): Promise<void>;
 }
 
 /** @public */
@@ -92,5 +96,13 @@ export class DesignReviewClient implements DesignReviewApi {
 
   async closeFollowUp(outcomeId: number) {
     await this.call(`/follow-ups/${outcomeId}/close`, 'POST', {});
+  }
+
+  getSettings() {
+    return this.call<SettingsResponse>('/settings');
+  }
+
+  async changeSetting(key: string, value: unknown) {
+    await this.call('/settings', 'POST', { key, value });
   }
 }

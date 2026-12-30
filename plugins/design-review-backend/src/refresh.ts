@@ -36,6 +36,9 @@ async function inParallel<T>(items: T[], work: (item: T) => Promise<void>) {
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** The id of a document is its repository and its path. */
+const repoOf = (d: Pick<LandedDocument, 'id' | 'path'>) =>
+  d.id.slice(0, -d.path.length - 1);
 const errorName = (e: unknown) => (e as Error | undefined)?.name;
 
 export interface RefresherOptions {
@@ -76,9 +79,16 @@ export class Refresher {
     const folders = findFolders(entities, config, integrations);
     const stored = new Map((await store.folders()).map(f => [f.folder.url, f]));
     const probes = new Map<string, Promise<string | undefined>>();
+    const { isOn } = await store.settings.read();
 
     await inParallel(folders, async folder => {
       const last = stored.get(folder.url);
+      if (!isOn(folder)) {
+        // Keep it in the table, so that the settings page can turn it on.
+        if (!last)
+          await store.saveFolder({ folder, documents: [], skipped: 0 });
+        return;
+      }
       await store.saveFolder(await this.readFolder(folder, last, probes));
     });
     const current = new Set(folders.map(f => f.url));
@@ -210,7 +220,7 @@ export class Refresher {
   async refreshChangeRequests(): Promise<void> {
     const { store, providers, logger } = this.o;
     const byRepo = new Map<string, Folder[]>();
-    for (const { folder } of await store.folders()) {
+    for (const { folder } of await this.folders()) {
       const repo = folder.repo.toLowerCase();
       byRepo.set(repo, [...(byRepo.get(repo) ?? []), folder]);
     }
@@ -357,22 +367,33 @@ export class Refresher {
     return text;
   }
 
+  /** The folders of the repositories that are turned on. */
+  async folders(): Promise<StoredFolder[]> {
+    const { store } = this.o;
+    const { isOn } = await store.settings.read();
+    return (await store.folders()).filter(f => isOn(f.folder));
+  }
+
   /** The list as people see it, before permissions. */
   async items(): Promise<DesignReviewItem[]> {
-    const { store, config } = this.o;
+    const { store } = this.o;
+    const settings = await store.settings.read();
     const [folders, requests, seen] = await Promise.all([
-      store.folders(),
+      this.folders(),
       store.requests(),
       store.firstSeen(),
     ]);
     const entityOf = new Map(folders.map(f => [f.folder.repo, f.folder]));
     return composeItems(
       folders.flatMap(f => f.documents),
-      requests.flatMap(r => r.documents),
-      { now: this.now(), idleAfterDays: config.idleAfterDays },
+      requests.flatMap(r => r.documents.filter(d => entityOf.has(repoOf(d)))),
+      {
+        now: this.now(),
+        idleAfterDays: settings.get('idleAfterDays').value,
+      },
     )
       .map(item => {
-        const folder = entityOf.get(item.id.slice(0, -item.path.length - 1));
+        const folder = entityOf.get(repoOf(item));
         return {
           ...item,
           entityRef: folder?.entityRef,

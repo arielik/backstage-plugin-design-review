@@ -12,8 +12,15 @@ export const designReviewSessionManagePermission = createPermission({
   attributes: { action: 'update' },
 });
 
+/** Lets a person change the settings of the plugin. @public */
+export const designReviewSettingsManagePermission = createPermission({
+  name: 'design-review.settings.manage',
+  attributes: { action: 'update' },
+});
+
 /** Every permission of this plugin. @public */
 export const designReviewPermissions = [
   designReviewReadPermission,
   designReviewSessionManagePermission,
+  designReviewSettingsManagePermission,
 ];

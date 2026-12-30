@@ -8,3 +8,4 @@ export * from './parse';
 export * from './compose';
 export * from './permissions';
 export * from './sessions';
+export * from './settings';

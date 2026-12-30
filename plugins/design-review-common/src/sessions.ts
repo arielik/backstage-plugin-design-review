@@ -119,3 +119,14 @@ export interface OutcomeInput {
   note?: string;
   until?: string;
 }
+
+/** What people read for each result. @public */
+export const RESULT_TEXT: Record<Result, string> = {
+  accepted: 'Accepted',
+  'accepted-with-condition': 'Accepted with a condition',
+  'changes-requested': 'Changes requested',
+  deferred: 'Deferred',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+  'no-decision': 'No decision',
+};

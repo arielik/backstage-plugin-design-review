@@ -12,10 +12,10 @@ import {
   RESULT_STATUS,
   RESULTS,
   SessionEntry,
+  RESULT_TEXT,
 } from 'backstage-plugin-design-review-common';
 import { useState } from 'react';
 import { designReviewApiRef } from '../api';
-import { RESULT_TEXT } from '../sessions';
 
 function consequence(result: Result, entry: SessionEntry): string {
   if (entry.type === 'topic') return 'A topic has no file, so nothing follows.';

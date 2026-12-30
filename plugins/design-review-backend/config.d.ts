@@ -26,6 +26,22 @@ export interface Config {
       /** Values of "by" that mean the owner of the decision. */
       ownerValues: string[];
     };
+    /**
+     * Which repositories of the catalog to read. An entry is group/project, host/group/project,
+     * or either with /* at the end for a whole group. exclude wins.
+     */
+    repositories?: {
+      include?: string[];
+      exclude?: string[];
+      /** Read the repositories that neither list names. Default: true. */
+      new?: boolean;
+    };
+    /**
+     * Settings that the page may not change: repositories, newRepositories, notifyProposals,
+     * notifySessions, notifyOutcomes, idleAfterDays. Default: none. All others in this file are
+     * where the page starts from.
+     */
+    lockedSettings?: string[];
     /** Days without a push after which a change request is shown as idle. Default: 30. */
     idleAfterDays?: number;
     /**
@@ -33,6 +49,10 @@ export interface Config {
      * such as group:default/reviewers. Default: nobody. Needs the notifications plugin.
      */
     notifyProposals?: string[];
+    /** Who gets a notification when a review session is planned. Default: nobody. */
+    notifySessions?: string[];
+    /** Who gets a notification when an outcome is recorded. Default: nobody. */
+    notifyOutcomes?: string[];
     /**
      * Commands that change the status of a file, shown on the follow-up list of the review
      * sessions. Placeholders: {path}, {by}, {date}, {note}, {until}, {revision}, {session} and

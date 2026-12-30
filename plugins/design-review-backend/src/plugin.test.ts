@@ -124,14 +124,20 @@ async function start(options: {
   entities: Entity[];
   provider?: ChangeRequestProvider;
   allow?: boolean;
+  /** Names of permissions that the person does not have. */
+  deny?: string[];
   hidden?: string[];
   config?: object;
   send?: jest.Mock;
 }) {
   const tasks: Record<string, Task> = {};
+  const triggered: string[] = [];
   const scheduler = mockServices.scheduler.mock({
     scheduleTask: async (task: any) => {
       tasks[task.id] = task.fn;
+    },
+    triggerTask: async (id: string) => {
+      triggered.push(id);
     },
   });
   const { server } = await startTestBackend({
@@ -146,10 +152,10 @@ async function start(options: {
       }),
       mockServices.urlReader.mock(options.host.reader()).factory,
       mockServices.permissions.mock({
-        authorize: async () => [
+        authorize: async ([{ permission }]) => [
           {
             result:
-              options.allow === false
+              options.allow === false || options.deny?.includes(permission.name)
                 ? AuthorizeResult.DENY
                 : AuthorizeResult.ALLOW,
           },
@@ -181,8 +187,17 @@ async function start(options: {
         : []),
     ],
   });
+  const call = (method: 'get' | 'post', path: string, body?: object) =>
+    request(server)
+      [method](`/api/design-review${path}`)
+      .set('Authorization', mockCredentials.user.header())
+      .send(body);
   return {
     tasks,
+    triggered,
+    call,
+    set: (key: string, value: unknown) =>
+      call('post', '/settings', { key, value }),
     landed: () => tasks['design-review-landed'](),
     requests: () => tasks['design-review-change-requests'](),
     get: () =>
@@ -518,6 +533,225 @@ describe('design-review backend', () => {
 
       it('refuses a recipient that is not a full reference', async () => {
         await expect(begin(['reviewers'])).rejects.toThrow(/notifyProposals/);
+      });
+    });
+
+    describe('with changed settings', () => {
+      const ONE = 'repo:git.example.com/team/one';
+      const send = jest.fn();
+      const open: HostChangeRequest[] = [];
+      const begin = (designReview: object = {}, deny?: string[]) =>
+        start({
+          host,
+          entities: [entity('one'), entity('two')],
+          provider: provider(open),
+          send,
+          deny,
+          config: { designReview },
+        });
+      type Started = Awaited<ReturnType<typeof begin>>;
+      const read = async (t: Started) => {
+        await t.landed();
+        await t.requests();
+      };
+      const switches = async (t: Started) =>
+        Object.fromEntries(
+          (await t.call('get', '/settings')).body.repositories.map((r: any) => [
+            r.project,
+            r.value,
+          ]),
+        );
+      const projects = async (t: Started) => [
+        ...new Set((await t.get()).body.items.map((i: any) => i.project)),
+      ];
+      beforeEach(() => {
+        send.mockReset();
+        open.length = 0;
+        host.files['two/adr/0001-z.md'] = adr('Proposed', 'Z');
+      });
+
+      it('turns a repository off and on, without a restart', async () => {
+        open.push(mr());
+        const t = await begin();
+        await read(t);
+        expect(await projects(t)).toEqual(['team/one', 'team/two']);
+        expect((await t.set(ONE, false)).status).toBe(200);
+        // Its open change request goes as well.
+        expect(await projects(t)).toEqual(['team/two']);
+        expect((await t.get()).body.sources).toHaveLength(1);
+        expect(t.triggered).toEqual([]);
+        host.files['one/adr/0005-later.md'] = adr('Accepted', 'Later');
+        await read(t);
+        // It is not read while it is off: the count is the one from before.
+        const { repositories } = (await t.call('get', '/settings')).body;
+        expect(repositories[0]).toMatchObject({
+          project: 'team/one',
+          documents: 3,
+        });
+        expect(await switches(t)).toEqual({
+          'team/one': false,
+          'team/two': true,
+        });
+        await t.set(ONE, true);
+        expect(t.triggered).toEqual([
+          'design-review-landed',
+          'design-review-change-requests',
+        ]);
+        await read(t);
+        expect(JSON.stringify((await t.get()).body.items)).toContain('Later');
+      });
+
+      it('starts from the lists in the file, where exclude wins', async () => {
+        const t = await begin({
+          repositories: {
+            include: ['team/*'],
+            exclude: ['Team/One'],
+            new: false,
+          },
+        });
+        await read(t);
+        expect(await projects(t)).toEqual(['team/two']);
+        await t.set(ONE, true);
+        await read(t);
+        expect(await projects(t)).toEqual(['team/one', 'team/two']);
+        await t.set(ONE, null);
+        expect(await projects(t)).toEqual(['team/two']);
+      });
+
+      it('keeps known repositories as they are when new ones start off', async () => {
+        const t = await begin();
+        await read(t);
+        await t.set('newRepositories', false);
+        expect(await switches(t)).toEqual({
+          'team/one': true,
+          'team/two': true,
+        });
+        const { body } = await t.call('get', '/settings');
+        expect(body.settings.newRepositories).toMatchObject({
+          value: false,
+          fileValue: true,
+          changedBy: 'user:default/mock',
+        });
+        expect(body.history).toMatchObject([
+          { key: 'newRepositories', value: false },
+        ]);
+      });
+
+      it('does not let the page change a locked setting', async () => {
+        const t = await begin({
+          lockedSettings: ['repositories', 'notifyProposals'],
+        });
+        await read(t);
+        expect((await t.set(ONE, false)).status).toBe(409);
+        expect((await t.set('newRepositories', false)).status).toBe(409);
+        expect((await t.set('notifyProposals', ['everyone'])).status).toBe(409);
+        expect((await t.set('idleAfterDays', 5)).status).toBe(200);
+        await expect(begin({ lockedSettings: ['typo'] })).rejects.toThrow(
+          /typo/,
+        );
+      });
+
+      it.each([
+        ['idleAfterDays', 0],
+        ['idleAfterDays', '9'],
+        ['notifyProposals', ['reviewers']],
+        ['notifyProposals', 'everyone'],
+        [ONE, 'yes'],
+        ['repo:git.example.com/team/none', false],
+        ['schedule', 1],
+      ])('refuses %s = %j', async (key, value) => {
+        const t = await begin();
+        await read(t);
+        expect((await t.set(key, value)).status).toBe(400);
+        expect((await t.call('get', '/settings')).body.history).toEqual([]);
+      });
+
+      it('is closed to people without the permission', async () => {
+        const t = await begin({}, ['design-review.settings.manage']);
+        await read(t);
+        expect((await t.call('get', '/settings')).body).toEqual({
+          canManage: false,
+        });
+        expect((await t.set('idleAfterDays', 5)).status).toBe(403);
+        const sessions = await t.call('get', '/sessions');
+        expect(sessions.body.canManage).toBe(true);
+      });
+
+      it('marks a change request idle after the days on the page', async () => {
+        const pushedAt = new Date(Date.now() - 5 * 86_400_000).toISOString();
+        const p = provider([mr()]);
+        p.describe.mockImplementation(async () => ({
+          files: [{ path: 'adr/0009-new.md', change: 'added' as const }],
+          pushedAt,
+        }));
+        const t = await start({ host, entities: [entity('one')], provider: p });
+        await read(t);
+        const idle = async () =>
+          (await t.get()).body.items.find((i: any) => !i.landed).requests[0]
+            .idle;
+        expect(await idle()).toBe(false);
+        await t.set('idleAfterDays', 3);
+        expect(await idle()).toBe(true);
+      });
+
+      it('tells the people on the page, and nothing about the time before', async () => {
+        const t = await begin();
+        await read(t);
+        host.files['one/adr/0004-quiet.md'] = adr('Proposed', 'Quiet');
+        await read(t);
+        await t.set('notifyProposals', ['group:default/a', 'group:default/a']);
+        await read(t);
+        expect(send).not.toHaveBeenCalled();
+        host.files['one/adr/0006-loud.md'] = adr('Proposed', 'Loud');
+        await read(t);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls[0][0]).toMatchObject({
+          recipients: { type: 'entity', entityRef: ['group:default/a'] },
+          payload: { title: 'New proposal: Loud' },
+        });
+        await t.set(ONE, false);
+        await read(t);
+        await t.set(ONE, true);
+        await read(t);
+        expect(send).toHaveBeenCalledTimes(1);
+      });
+
+      it('tells about sessions and outcomes, and saves them when that fails', async () => {
+        const t = await begin();
+        await read(t);
+        const plan = (title: string) =>
+          t.call('post', '/sessions', {
+            title,
+            startsAt: '2027-01-12T15:00:00Z',
+            place: 'Room 4',
+            entries: [{ title: 'Naming' }],
+          });
+        await plan('Silent');
+        expect(send).not.toHaveBeenCalled();
+        await t.set('notifySessions', ['everyone']);
+        await t.set('notifyOutcomes', ['user:default/jane']);
+        const { id } = (await plan('January')).body;
+        expect(send.mock.calls[0][0]).toMatchObject({
+          recipients: { type: 'broadcast' },
+          payload: {
+            title: 'Review session planned: January',
+            description: '2027-01-12 15:00 UTC, Room 4',
+            link: `/design-review/sessions/${id}`,
+          },
+        });
+        const { sessions } = (await t.call('get', '/sessions')).body;
+        const entry = sessions.find((s: any) => s.id === id).entries[0].id;
+        send.mockRejectedValueOnce(new Error('down'));
+        const answer = await t.call(
+          'post',
+          `/sessions/${id}/entries/${entry}/outcomes`,
+          { result: 'accepted', decidedBy: 'owner' },
+        );
+        expect(answer.status).toBe(201);
+        expect(send.mock.calls[1][0]).toMatchObject({
+          recipients: { type: 'entity', entityRef: ['user:default/jane'] },
+          payload: { title: 'Accepted: Naming' },
+        });
       });
     });
   });

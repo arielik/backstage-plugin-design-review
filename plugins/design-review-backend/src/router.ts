@@ -13,14 +13,17 @@ import {
 import {
   designReviewReadPermission,
   designReviewSessionManagePermission,
+  designReviewSettingsManagePermission,
   ItemsResponse,
   SourceStatus,
 } from 'backstage-plugin-design-review-common';
 import express from 'express';
 import Router from 'express-promise-router';
+import { Announcer } from './announce';
 import { DesignReviewConfig } from './config';
 import { Refresher } from './refresh';
 import { addSessionRoutes } from './session-routes';
+import { addSettingsRoutes } from './settings-routes';
 import { Store } from './store';
 
 export interface RouterOptions {
@@ -32,6 +35,8 @@ export interface RouterOptions {
   httpAuth: HttpAuthService;
   permissions: PermissionsService;
   hasProviders: boolean;
+  announcer: Announcer;
+  refreshSoon(): void;
 }
 
 export function createRouter(o: RouterOptions): express.Router {
@@ -50,20 +55,39 @@ export function createRouter(o: RouterOptions): express.Router {
   const mayManage = (credentials: BackstageCredentials) =>
     may(credentials, designReviewSessionManagePermission);
 
-  /** Checks the permission, then finds what this person may see. */
-  async function visibleTo(req: express.Request) {
+  async function reader(req: express.Request) {
     const credentials = await o.httpAuth.credentials(req, {
       allow: ['user', 'service'],
     });
     if (!(await may(credentials, designReviewReadPermission)))
       throw new NotAllowedError('You may not read the list of documents');
+    return credentials;
+  }
+
+  /** Who asks, if it is a signed-in person with this permission. */
+  async function personWho(
+    req: express.Request,
+    permission: BasicPermission,
+    action: string,
+  ) {
+    const credentials = await o.httpAuth.credentials(req, { allow: ['user'] });
+    if (!(await may(credentials, permission)))
+      throw new NotAllowedError(`You may not ${action}`);
+    return credentials.principal.userEntityRef;
+  }
+
+  /** Checks the permission, then finds what this person may see. */
+  async function visibleTo(req: express.Request) {
+    const credentials = await reader(req);
 
     const [all, folders] = await Promise.all([
       o.refresher.items(),
       o.store.folders(),
     ]);
     // A person sees the documents of the entities that they may see.
+    // A repository that is off counts too: past agendas name its documents.
     const refs = [...new Set(folders.map(f => f.folder.entityRef))];
+    const { isOn } = await o.store.settings.read();
     const found = refs.length
       ? await o.catalog.getEntitiesByRefs(
           { entityRefs: refs, fields: ['kind'] },
@@ -75,7 +99,9 @@ export function createRouter(o: RouterOptions): express.Router {
       credentials,
       mayRead: (entityRef: string) => visible.has(entityRef),
       items: all.filter(i => i.entityRef && visible.has(i.entityRef)),
-      folders: folders.filter(f => visible.has(f.folder.entityRef)),
+      folders: folders.filter(
+        f => isOn(f.folder) && visible.has(f.folder.entityRef),
+      ),
       seesAll: visible.size === refs.length,
     };
   }
@@ -135,15 +161,29 @@ export function createRouter(o: RouterOptions): express.Router {
     baseUrl: o.config.appUrl,
     viewer: visibleTo,
     mayManage,
-    async organiser(req) {
-      const credentials = await o.httpAuth.credentials(req, {
-        allow: ['user'],
-      });
-      if (!(await mayManage(credentials)))
-        throw new NotAllowedError('You may not manage review sessions');
-      return credentials.principal.userEntityRef;
-    },
+    organiser: req =>
+      personWho(
+        req,
+        designReviewSessionManagePermission,
+        'manage review sessions',
+      ),
     settle: () => o.refresher.settle(),
+    announcer: o.announcer,
+  });
+
+  addSettingsRoutes(router, {
+    settings: o.store.settings,
+    folders: () => o.store.folders(),
+    reader,
+    mayManage: credentials =>
+      may(credentials, designReviewSettingsManagePermission),
+    administrator: req =>
+      personWho(
+        req,
+        designReviewSettingsManagePermission,
+        'change the settings',
+      ),
+    refreshSoon: o.refreshSoon,
   });
 
   // Everything that only this database holds. A backup job may call it as a service.
@@ -156,6 +196,7 @@ export function createRouter(o: RouterOptions): express.Router {
     res.json({
       exportedAt: new Date().toISOString(),
       sessions: await o.store.sessions.all(),
+      settings: await o.store.settings.all(),
     });
   });
 
