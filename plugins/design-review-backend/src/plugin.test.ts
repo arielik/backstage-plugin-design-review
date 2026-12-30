@@ -48,6 +48,8 @@ class FakeHost {
   denied = new Set<string>();
   broken = false;
   downloads = 0;
+  /** What a real GitLab answers after a late merge: other files, and the same etag. */
+  fixedEtag?: string;
 
   reader(): UrlReaderService {
     const parse = (url: string) => {
@@ -75,7 +77,7 @@ class FakeHost {
           f.startsWith(prefix),
         );
         if (!found.length) throw new NotFoundError('404 Tree');
-        const etag = JSON.stringify(found);
+        const etag = this.fixedEtag ?? JSON.stringify(found);
         if (options?.etag === etag) throw new NotModifiedError();
         this.downloads++;
         return {
@@ -230,12 +232,25 @@ describe('design-review backend', () => {
   });
 
   it('does not download a folder that did not change', async () => {
-    const t = await start({ host, entities: [entity('one')] });
+    const t = await start({
+      host,
+      entities: [entity('one')],
+      config: { integrations: { gitea: [{ host: 'git.example.com' }] } },
+    });
     await t.landed();
     const before = host.downloads;
     await t.landed();
     expect(host.downloads).toBe(before);
     expect((await t.get()).body.items).toHaveLength(3);
+    host.files['one/adr/0002-b.md'] = adr('Accepted');
+    await t.landed();
+    expect((await t.get()).body.items[1].status).toBe('Accepted');
+  });
+
+  it('sees a branch that GitLab merged after a newer commit', async () => {
+    host.fixedEtag = 'newest-commit-by-date';
+    const t = await start({ host, entities: [entity('one')] });
+    await t.landed();
     host.files['one/adr/0002-b.md'] = adr('Accepted');
     await t.landed();
     expect((await t.get()).body.items[1].status).toBe('Accepted');

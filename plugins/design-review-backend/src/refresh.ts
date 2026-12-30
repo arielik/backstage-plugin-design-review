@@ -104,8 +104,13 @@ export class Refresher {
       fingerprint: last?.fingerprint,
     };
     try {
+      // The GitLab reader's etag is the newest commit of the folder by date. A branch that
+      // merges after a newer commit does not change it, so on GitLab it proves nothing.
+      const provesNoChange =
+        last?.fingerprint === print &&
+        integrations.byUrl(folder.url)?.type !== 'gitlab';
       const tree = await reader.readTree(folder.url, {
-        etag: last?.fingerprint === print ? last.etag : undefined,
+        etag: provesNoChange ? last?.etag : undefined,
         filter: path => path.endsWith('.md'),
       });
       const documents: LandedDocument[] = [];
